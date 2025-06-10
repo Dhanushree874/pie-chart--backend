@@ -1,0 +1,49 @@
+[{
+  "_id": {
+    "$oid": "668cfdc4529dc546a1f2091a"
+  },
+  "name": "Prant",
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "668cfdc4529dc546a1f2091c"
+  },
+  "name": "Vibhag",
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "668cfdc4529dc546a1f2091e"
+  },
+  "name": "Bhag",
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "668cfdc5529dc546a1f20920"
+  },
+  "name": "Upavasati",
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "668cfdc5529dc546a1f20922"
+  },
+  "name": "Shakhe",
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "668cfdc6529dc546a1f20924"
+  },
+  "name": "Vasati",
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "668cfdc6529dc546a1f20926"
+  },
+  "name": "Nagar",
+  "__v": 0
+}]
