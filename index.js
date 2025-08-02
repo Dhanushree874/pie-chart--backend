@@ -21,6 +21,9 @@ const ParentEntity = mongoose.model('ParentEntity', new mongoose.Schema({}, { st
 const SGPUEvent = mongoose.model('SGPUEvent', new mongoose.Schema({}, { strict: false }), 'kdpEntity.sgpuevents');
 const UtsavVaradi = mongoose.model('UtsavVaradi', new mongoose.Schema({}, { strict: false }), 'kdpEntity.utsavvaradis');
 
+
+   
+
 app.use(cors());
 app.use(express.json());
 
@@ -42,56 +45,62 @@ app.get('/api/nagars', async (req, res) => {
 });
 
 
+
 app.get('/api/drilldown', async (req, res) => {
   try {
     const { level, nagar, vasati, upavasati } = req.query;
 
-    // Load all events and varadis
-    const events = await SGPUEvent.find({});
-    const varadis = await UtsavVaradi.find({});
+    if (!level) return res.status(400).json({ error: 'level is required' });
 
-    // Map event _id to its varadis for quick sum
-    const eventVaradiMap = new Map();
-    varadis.forEach(v => {
-      const eventId = v.utsav?.toString();
-      if (!eventId) return;
-      if (!eventVaradiMap.has(eventId)) eventVaradiMap.set(eventId, []);
-      eventVaradiMap.get(eventId).push(v);
-    });
+    let matchQuery = {};
+    if (level === 'vasati') {
+      if (!nagar) return res.status(400).json({ error: 'nagar is required for vasati level' });
+      matchQuery.nagar = nagar.trim();
+    } else if (level === 'upavasati') {
+      if (!vasati) return res.status(400).json({ error: 'vasati is required for upavasati level' });
+      matchQuery.vasati = vasati.trim();
+    } else if (level === 'utsav') {
+      if (!upavasati) return res.status(400).json({ error: 'upavasati is required for utsav level' });
+      matchQuery.upavasati = upavasati.trim();
+    }
 
-    // Group events by requested level label and filter by query params
-    const groups = new Map();
+    // Fetch only matching events
+    const events = await SGPUEvent.find(matchQuery, { _id: 1, name: 1, vasati: 1, upavasati: 1 });
+
+    const eventIds = events.map(e => e._id);
+
+    // Sum arpaks using aggregation directly in MongoDB
+    const varadis = await UtsavVaradi.aggregate([
+      { $match: { utsav: { $in: eventIds } } },
+      {
+        $group: {
+          _id: '$utsav',
+          totalArpaks: { $sum: '$arpaks' }
+        }
+      }
+    ]);
+
+    const varadiMap = new Map(varadis.map(v => [v._id.toString(), v.totalArpaks]));
+
+    const resultMap = new Map();
 
     events.forEach(evt => {
-      if (level === 'vasati' && evt.nagar?.trim() === nagar?.trim()) {
-        const label = evt.vasati?.trim();
-        if (!label) return;
-        if (!groups.has(label)) groups.set(label, []);
-        groups.get(label).push(evt._id.toString());
-      }
-      else if (level === 'upavasati' && evt.vasati?.trim() === vasati?.trim()) {
-        const label = evt.upavasati?.trim();
-        if (!label) return;
-        if (!groups.has(label)) groups.set(label, []);
-        groups.get(label).push(evt._id.toString());
-      }
-      else if (level === 'utsav' && evt.upavasati?.trim() === upavasati?.trim()) {
-        const label = evt.name?.trim() || 'Unnamed Utsav';
-        if (!groups.has(label)) groups.set(label, []);
-        groups.get(label).push(evt._id.toString());
-      }
+      const eventId = evt._id.toString();
+      const count = varadiMap.get(eventId) || 0;
+      if (count === 0) return;
+
+      let label = '';
+      if (level === 'vasati') label = evt.vasati?.trim();
+      else if (level === 'upavasati') label = evt.upavasati?.trim();
+      else if (level === 'utsav') label = evt.name?.trim() || 'Unnamed Utsav';
+
+      if (!label) return;
+
+      if (!resultMap.has(label)) resultMap.set(label, 0);
+      resultMap.set(label, resultMap.get(label) + count);
     });
 
-    // Sum arpaks for each label group
-    const result = [];
-    for (const [label, eventIds] of groups.entries()) {
-      let total = 0;
-      eventIds.forEach(eid => {
-        const varadiList = eventVaradiMap.get(eid) || [];
-        varadiList.forEach(v => { total += v.arpaks || 0; });
-      });
-      if (total > 0) result.push({ label, value: total });
-    }
+    const result = Array.from(resultMap.entries()).map(([label, value]) => ({ label, value }));
 
     res.json(result);
   } catch (err) {
@@ -100,10 +109,8 @@ app.get('/api/drilldown', async (req, res) => {
   }
 });
 
-/**
- * API: Get Upavasathis under a specific Vasathi
- * Path param: vasathiName
- */
+
+
 app.get('/api/upavasathis/:vasathiName', async (req, res) => {
   try {
     const vasathiName = req.params.vasathiName?.trim();
